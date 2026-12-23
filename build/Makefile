@@ -6,7 +6,7 @@ STATS_CFLAGS = $(CFLAGS) -DHEAP_ENABLE_STATS
 
 .DEFAULT_GOAL := all
 
-.PHONY: all libraries help test tests examples clean
+.PHONY: all libraries help test tests examples tsan-test clean
 
 # Aggregate commands
 
@@ -194,6 +194,19 @@ mixed_workload: obj/mixed_workload.o obj/heap.o obj/addr_map.o \
 obj/mixed_workload.o: ../tests/mixed_workload.c ../include/heap_internal.h
 	mkdir -p obj
 	$(CC) $(CFLAGS) -c ../tests/mixed_workload.c -o obj/mixed_workload.o
+
+tsan_test: ../tests/tsan_test.c ../src/bedrock.c ../src/heap.c \
+	../src/addr_map.c ../src/large_allocations.c ../src/ring_cache.c \
+	../src/secure_utils.c ../src/slab_quarantine.c \
+	../src/slab_metadata_allocator.c ../src/utils.c
+	$(CC) -O1 -g -Wall -Wextra -I.. -I../include \
+		-fsanitize=thread -fno-omit-frame-pointer -pthread \
+		../tests/tsan_test.c ../src/bedrock.c ../src/heap.c \
+		../src/addr_map.c ../src/large_allocations.c ../src/ring_cache.c \
+		../src/secure_utils.c ../src/slab_quarantine.c \
+		../src/slab_metadata_allocator.c ../src/utils.c -o tsan_test
+
+tsan-test: tsan_test
 
 # Benchmarks
 
@@ -397,4 +410,4 @@ clean:
 		free_tests page_protection_test reuse_test mixed_workload throughput \
 		malloc_throughput latency malloc_latency fragmentation \
 		use_after_free_demo large_allocation_overflow_demo \
-		libbedrock.a libbedrock.so
+		tsan_test libbedrock.a libbedrock.so
