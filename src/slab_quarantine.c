@@ -1,32 +1,38 @@
 #include "slab_quarantine.h"
 #include "secure_utils.h"
 #include "heap_stats.h"
+#include "arenas.h"
 
-struct metadata_attributes meta_attributes;
-struct quarantine_queue slot_quarantine;
+_Thread_local struct quarantine_queue_instance* q_queue;
 
 static struct quarantine_entry* _metadata_alloc() {
     static struct quarantine_entry* entry_ptr;
-    entry_ptr = meta_attributes.curr;
+    entry_ptr = q_queue->metadata.curr;
 
-    meta_attributes.curr += 1;
-    if (meta_attributes.curr >= meta_attributes.usable_end) {
-        meta_attributes.curr = meta_attributes.usable_start;
+    q_queue->metadata.curr += 1;
+    if (q_queue->metadata.curr >= q_queue->metadata.usable_end) {
+        q_queue->metadata.curr = q_queue->metadata.usable_start;
     }
 
     return entry_ptr;
 }
 
-void initialize_quarantine_queue() {
-    meta_attributes.region = create_guarded_region(QUEUE_CAPACITY * sizeof(struct quarantine_entry), false);
-    heap_stats_add_metadata_mapping(meta_attributes.region.total_size); 
-    meta_attributes.usable_start = meta_attributes.region.usable_ptr;
-    meta_attributes.usable_end = meta_attributes.usable_start + QUEUE_CAPACITY;
-    meta_attributes.curr = meta_attributes.usable_start;
+void initialize_quarantine_queue(struct arena *thread_arena) {
+    q_queue = &thread_arena->q_queue;
 
-    slot_quarantine.head = NULL; 
-    slot_quarantine.tail = NULL;
-    slot_quarantine.length = 0;
+    q_queue->metadata.region = create_guarded_region(QUEUE_CAPACITY * sizeof(struct quarantine_entry), false);
+    heap_stats_add_metadata_mapping(q_queue->metadata.region.total_size); 
+    q_queue->metadata.usable_start = q_queue->metadata.region.usable_ptr;
+    q_queue->metadata.usable_end = q_queue->metadata.usable_start + QUEUE_CAPACITY;
+    q_queue->metadata.curr = q_queue->metadata.usable_start;
+
+    q_queue->queue.head = NULL; 
+    q_queue->queue.tail = NULL;
+    q_queue->queue.length = 0;
+}
+
+void initialize_queue_thread(struct arena* thread_arena) {
+    q_queue = &thread_arena->q_queue;
 }
 
 /* 
@@ -34,29 +40,29 @@ void initialize_quarantine_queue() {
     When a slot is inside the quarantine it is no longer usable.
 */
 void quarantine_enqueue(void* slot_base) {
-    if (slot_quarantine.length >= QUEUE_CAPACITY)
+    if (q_queue->queue.length >= QUEUE_CAPACITY)
         return;
 
     struct quarantine_entry* entry = _metadata_alloc(); 
     entry->slot_base = slot_base; 
 
-    slot_quarantine.length += 1;
-    entry->next = slot_quarantine.head;
+    q_queue->queue.length += 1;
+    entry->next = q_queue->queue.head;
     entry->prev = NULL;
 
 
-    if (slot_quarantine.head != NULL) {
-        slot_quarantine.head->prev = entry;    
+    if (q_queue->queue.head != NULL) {
+        q_queue->queue.head->prev = entry;    
     } 
     
-    slot_quarantine.head = entry;
-    if (slot_quarantine.length == 1) 
-        slot_quarantine.tail = slot_quarantine.head;
+    q_queue->queue.head = entry;
+    if (q_queue->queue.length == 1) 
+        q_queue->queue.tail = q_queue->queue.head;
 
 }
 
 /*
-    quarantine_deqeuue() removes a slot from the quarantine.
+    quarantine_dequeue() removes a slot from the quarantine.
 
     This only begins at a length of 30. Each time a slot is freed, 
     it is enqueued into the quarantine. A slot is only released from
@@ -66,20 +72,20 @@ void quarantine_enqueue(void* slot_base) {
     slot is ready to be freed. 
 */
 void* quarantine_dequeue() {
-    if (slot_quarantine.length < 30)
+    if (q_queue->queue.length < 30)
         return NULL;
 
-    struct quarantine_entry* entry = slot_quarantine.tail; 
+    struct quarantine_entry* entry = q_queue->queue.tail; 
 
     if (entry->prev != NULL) 
         entry->prev->next = NULL;
-    slot_quarantine.tail = entry->prev;
+    q_queue->queue.tail = entry->prev;
     entry->prev = NULL;
 
-    slot_quarantine.length -= 1;
+    q_queue->queue.length -= 1;
 
-    if (slot_quarantine.length == 0)
-        slot_quarantine.head = NULL;
+    if (q_queue->queue.length == 0)
+        q_queue->queue.head = NULL;
 
     return entry->slot_base;
 }

@@ -7,6 +7,8 @@
 #include "secure_utils.h"
 #include "slab_metadata_allocator.h"
 
+struct arena;
+
 enum map_type {
     LARGE = 0, 
     SMALL
@@ -54,7 +56,8 @@ struct hash_map_state {
 };
 
 /* CORE INTERFACES */
-int initialize_hash_map(); 
+int initialize_hash_map_thread(struct arena* thread_arena); 
+int initialize_hash_map(struct arena* thread_arena, enum map_type self); 
 int addr_map_insert(enum map_type self, uintptr_t addr_key, struct map_value metadata_value); 
 struct map_entry* addr_map_lookup(enum map_type self, uintptr_t addr_key); 
 struct map_value construct_map_value(struct slab_metadata_slot* slab_metadata, struct large_meta* large_metadata); 

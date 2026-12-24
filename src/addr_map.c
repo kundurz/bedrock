@@ -10,13 +10,13 @@
 #include "utils.h"
 #include "secure_utils.h"
 #include "heap_stats.h"
+#include "arenas.h"
 
 // Mathematical constant used to achieve highly uniform data distribution.
 #define GOLDEN_RATIO_64 0x9e3779b97f4a7c15ULL 
 
 // There are two separate hash maps for large and small allocations.
-static struct hash_map_state slab_map; 
-static struct hash_map_state large_map;
+_Thread_local struct arena* arena;
 
 /*
     Generates random salt to be used in hashing. 
@@ -54,7 +54,13 @@ static uint64_t hash_address(uintptr_t addr, uint64_t salt)
     return x ^ (x >> 31);
 }
 
-int initialize_hash_map(enum map_type self) {
+int initialize_hash_map_thread(struct arena* thread_arena) {
+    arena = thread_arena;
+}
+
+int initialize_hash_map(struct arena* thread_arena, enum map_type self) {
+    arena = thread_arena;
+
     long page_size = sysconf(_SC_PAGESIZE);
 
     if (page_size == -1)
@@ -63,9 +69,9 @@ int initialize_hash_map(enum map_type self) {
     struct hash_map_state* map_state;
 
     if (self == LARGE) {
-        map_state = &large_map;
+        map_state = &arena->large_map;
     } else if (self == SMALL) {
-        map_state = &slab_map;
+        map_state = &arena->small_map;
     } else {
         return -1;
     }
@@ -95,9 +101,9 @@ int initialize_hash_map(enum map_type self) {
 
 int map_select(enum map_type self, struct hash_map_state** map_state) {
     if (self == LARGE) {
-        *map_state = &large_map;
+        *map_state = &arena->large_map;
     } else if (self == SMALL) {
-        *map_state = &slab_map;
+        *map_state = &arena->small_map;
     } else {
         return -1;
     }

@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include "secure_utils.h"
 
+struct arena;
+
 #define QUEUE_CAPACITY 30
 
 struct metadata_attributes {
@@ -28,7 +30,13 @@ struct quarantine_entry {
     struct quarantine_entry* next;
 };
 
+struct quarantine_queue_instance {
+    struct metadata_attributes metadata;
+    struct quarantine_queue queue;
+};
+
 /* Interfaces */
-void initialize_quarantine_queue();
+void initialize_quarantine_queue(struct arena* thread_arena);
+void initialize_queue_thread(struct arena* thread_arena); 
 void quarantine_enqueue(void* slot_base); 
 void* quarantine_dequeue(); 

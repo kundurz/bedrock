@@ -6,7 +6,7 @@
 #include "slab_metadata_allocator.h"
 #include "heap_stats.h"
 
-struct slab_metadata_arena* head;
+_Thread_local struct slab_metadata_arena* head;
 
 static void _create_arena() {
 
